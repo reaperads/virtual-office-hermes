@@ -275,29 +275,67 @@
 
 /* ================= config ================= */
 /* ================= config =================
-   Edit these for your own setup.
-   FEED_URL: the published status.json from the collector (see README).
-   SHOW_COST: set false to hide every $ amount on the board. */
-var FEED_URL='./status.json';
-var SHOW_COST=true;
-var POLL_MS=15000;
+   FEED_URLS are tried in order: ?feed= first, then the Node server's
+   live endpoint, then the static feed file (server- or cron-written).
+   SHOW_COST: false (or ?cost=0) hides every $ amount on the board. */
+var FEED_PARAMS=new URLSearchParams(location.search);
+var FEED_URLS=[];
+if(FEED_PARAMS.get('feed')) FEED_URLS.push(FEED_PARAMS.get('feed'));
+FEED_URLS.push('/api/status','./status.json');
+var SHOW_COST=FEED_PARAMS.get('cost')!=='0';
+var POLL_MS=5000;
 var STALE_MS=5*60*1000;
 
-/* Demo snapshot: small fake data so the board renders before the
-   live feed loads. Replace it with your own snapshot, or set
-   SNAPSHOT=null to show nothing until the first live fetch. */
-var SNAPSHOT={"generated_at_wib":"2026-11-29T18:15:44+07:00","agents":{"atlas":{"status":"WORKING","model_line":"demo-router/auto \u00b7 demo-model","last_activity_wib":"2026-11-29T18:13:44+07:00","events":[{"ts":"2026-11-29T11:13:44Z","epoch":1795950824,"kind":"model_call","tool":"demo-router","text":"demo-router/auto \u00b7 12,400 in \u00b7 $0.0124"},{"ts":"2026-11-29T11:12:44Z","epoch":1795950764,"kind":"tool_call","tool":"terminal","text":"terminal completed (6.85s)"},{"ts":"2026-11-29T11:11:44Z","epoch":1795950704,"kind":"model_call","tool":"demo-router","text":"demo-router/auto \u00b7 11,980 in \u00b7 $0.0121"},{"ts":"2026-11-29T11:10:44Z","epoch":1795950644,"kind":"tool_call","tool":"write_file","text":"write_file completed (0.02s)"},{"ts":"2026-11-29T11:09:44Z","epoch":1795950584,"kind":"thinking","tool":null,"text":"conversation turn \u00b7 model=main provider=demo"},{"ts":"2026-11-29T11:08:44Z","epoch":1795950524,"kind":"model_call","tool":"demo-router","text":"demo-router/auto \u00b7 11,540 in \u00b7 $0.0118"},{"ts":"2026-11-29T11:07:44Z","epoch":1795950464,"kind":"thinking","tool":null,"text":"background review complete \u00b7 calls=2 in=24000 out=310"}],"session":{"tool_call_count":57,"message_count":128,"started_at":1795947344,"started_wib":"2026-11-29T17:15:44+07:00","uptime_s":3600},"tool_counts":{"write_file":2,"terminal":2,"thinking":3},"sparkline_60m":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,1,0,3,2,0,0,0,0,1,0,2,0,0],"zones":{"Meja Kerja":2,"Perpustakaan":0,"Dev Room":1,"Ruang Dokumen":1,"Pantry":0},"usage_daily":[{"date":"2026-11-29","requests":42,"prompt_tokens":128400,"completion_tokens":3200,"cost":1.24,"by_provider":{"demo-router":{"requests":42,"cost":1.24}},"by_model":{"auto|demo-router":{"requests":42,"cost":1.24}}}]},"nova":{"status":"IDLE","model_line":"demo-duo \u00b7 demo-model-2","last_activity_wib":"2026-11-29T17:55:44+07:00","events":[{"ts":"2026-11-29T10:55:44Z","epoch":1795949744,"kind":"thinking","tool":null,"text":"response ready \u00b7 api_calls=4 time=96.2s"},{"ts":"2026-11-29T10:50:44Z","epoch":1795949444,"kind":"tool_call","tool":"terminal","text":"terminal completed (0.46s)"},{"ts":"2026-11-29T10:45:44Z","epoch":1795949144,"kind":"model_call","tool":"demo-duo","text":"demo-duo/demo-model-2 \u00b7 860 in \u00b7 $0.0009"}],"session":{"tool_call_count":12,"message_count":40,"started_at":1795943744,"started_wib":"2026-11-29T16:15:44+07:00","uptime_s":7200},"tool_counts":{"thinking":1,"terminal":1},"sparkline_60m":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"zones":{"Meja Kerja":0,"Perpustakaan":0,"Dev Room":0,"Ruang Dokumen":0,"Pantry":1},"usage_daily":[{"date":"2026-11-29","requests":6,"prompt_tokens":8400,"completion_tokens":120,"cost":0.02,"by_provider":{"demo-duo":{"requests":6,"cost":0.02}},"by_model":{"demo-model-2|demo-duo":{"requests":6,"cost":0.02}}}]}}};
+/* No baked snapshot in v2: demo data is generated at runtime by
+   buildDemoData() below, shown only when every feed source fails. */
+var SNAPSHOT=null;
 var usingSnapshot=false;
 
 /* ================= helpers ================= */
 function $(id){return document.getElementById(id);}
+/* Demo data, generated at runtime (no baked snapshot): two fake agents
+   with small fake numbers, timestamps relative to now. Shown only when
+   every feed source fails. */
+function buildDemoData(){
+  var now=Math.floor(Date.now()/1000);
+  var today=new Date().toISOString().slice(0,10);
+  function iso(e){ return new Date(e*1000).toISOString().replace(/\.\d{3}Z$/,'Z'); }
+  function ev(off, kind, tool, text){ var e=now+off; return {ts:iso(e), epoch:e, kind:kind, tool:tool, text:text}; }
+  function spark(seed){ var a=[]; for(var i=0;i<60;i++) a.push(i%7===0?seed:0); return a; }
+  function agent(key, display, status, modelLine, lastOff, evs, tc, mc, toolCounts, sp, zones, req, cost){
+    return {key:key, display_name:display, status:status, model_line:modelLine,
+      last_activity_epoch:now+lastOff, last_activity_wib:iso(now+lastOff),
+      last_activity_ago_s:-lastOff, events:evs,
+      session:{tool_call_count:tc, message_count:mc, started_at:now-3600, started_wib:iso(now-3600), uptime_s:3600, open:true},
+      tool_counts:toolCounts, sparkline_60m:sp, zones:zones,
+      usage_daily:[{date:today, requests:req, prompt_tokens:1000, completion_tokens:100, cost:cost, by_provider:{}, by_model:{}}]};
+  }
+  return {feed_version:1, generated_at_utc:iso(now), generated_at_wib:iso(now), showCost:true,
+    rooms:[{name:'Meja Kerja',tool:'thinking'},{name:'Perpustakaan',tool:'web_search'},{name:'Dev Room',tool:'terminal'},{name:'Ruang Dokumen',tool:'write_file'},{name:'Pantry',tool:'idle'}],
+    toolRooms:{terminal:'Dev Room',web_search:'Perpustakaan',web_extract:'Perpustakaan',browse:'Perpustakaan',fetch:'Perpustakaan',read_file:'Ruang Dokumen',write_file:'Ruang Dokumen',edit:'Ruang Dokumen',delegate_task:'Meja Kerja'},
+    agents:{
+      atlas:agent('atlas','Atlas','WORKING','demo-router/auto · demo-model',-150,
+        [ev(-40,'model_call','demo-router','demo-router/demo-model · 1,234 in · $0.0124'),
+         ev(-90,'tool_call','web_search','web_search completed (1.2s)'),
+         ev(-150,'tool_call','terminal','terminal completed (0.8s)')],
+        12, 30, {web_search:2, terminal:1}, spark(1),
+        {'Meja Kerja':1,'Perpustakaan':2,'Dev Room':1,'Ruang Dokumen':0,'Pantry':0}, 42, 1.24),
+      nova:agent('nova','Nova','IDLE','demo-duo · demo-model-2',-2400,
+        [ev(-2400,'model_call','demo-model-2','demo-model-2 · 800 in · $0.0050'),
+         ev(-2500,'tool_call','read_file','read_file completed (0.3s)')],
+        3, 8, {read_file:1}, spark(0),
+        {'Meja Kerja':0,'Perpustakaan':0,'Dev Room':0,'Ruang Dokumen':0,'Pantry':1}, 6, 0.02)
+    }};
+}
+
 function scrubCost(t){ return SHOW_COST ? t : String(t||'').replace(/\s*·\s*\$[0-9][0-9.,]*/g, ''); }
 
 function pad(n){return (n<10?'0':'')+n;}
-var tzFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-var hmFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hour12:false});
-var dateFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',weekday:'short',day:'2-digit',month:'short',year:'numeric'});
-function nowWIB(){return tzFmt.format(new Date());}
+var tzFmt=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+var hmFmt=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});
+var dateFmt=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+var TZ_ABBR=(function(){ try{ var p=new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'}).formatToParts(new Date()); var t=p.filter(function(x){return x.type==='timeZoneName';})[0]; return t?t.value:''; }catch(e){ return ''; } })();
+function nowLocal(){return tzFmt.format(new Date());}
 function fmtDur(sec){
   if(sec<0) sec=0;
   var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=Math.floor(sec%60);
@@ -311,18 +349,18 @@ function fmtMoney(n){
   if(n==null||isNaN(n)) return '$0.00';
   return '$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 }
-function wibTime(iso){
+function localTime(iso){
   var d=new Date(iso);
   return isNaN(d.getTime())?'—':tzFmt.format(d);
 }
-function wibHM(iso){
+function localHM(iso){
   var d=new Date(iso);
   return isNaN(d.getTime())?'—':hmFmt.format(d);
 }
 
 /* ================= clock ================= */
 function tickClock(){
-  $('clock').textContent=nowWIB()+' WIB';
+  $('clock').textContent=nowLocal()+(TZ_ABBR?' '+TZ_ABBR:'');
   $('date').textContent=dateFmt.format(new Date());
 }
 tickClock(); setInterval(tickClock,1000);
@@ -336,21 +374,21 @@ var KIND_COLORS={
 };
 function kindColor(kind){ return KIND_COLORS[kind]||'#8b949e'; }
 
-var ZONES={
-  desk:{name:'Meja Kerja',     tool:'thinking'},
-  web: {name:'Perpustakaan',   tool:'web_search'},
-  dev: {name:'Dev Room',       tool:'terminal'},
-  docs:{name:'Ruang Dokumen',  tool:'write_file / read_file'},
-  idle:{name:'Pantry',         tool:'idle'}
-};
-var ZONE_BY_NAME={
-  'Meja Kerja':'desk',
-  'Perpustakaan':'web',
-  'Dev Room':'dev',
-  'Ruang Dokumen':'docs',
-  'Pantry':'idle'
-};
-var AGENT_NAMES={atlas:'Atlas', nova:'Nova'};
+var DEFAULT_ROOMS=[
+  {name:'Meja Kerja', tool:'thinking'},
+  {name:'Perpustakaan', tool:'web_search'},
+  {name:'Dev Room', tool:'terminal'},
+  {name:'Ruang Dokumen', tool:'write_file / read_file'},
+  {name:'Pantry', tool:'idle'}
+];
+var DEFAULT_TOOL_ROOM={terminal:'Dev Room',web_search:'Perpustakaan',web_extract:'Perpustakaan',browse:'Perpustakaan',fetch:'Perpustakaan',read_file:'Ruang Dokumen',write_file:'Ruang Dokumen',edit:'Ruang Dokumen',delegate_task:'Meja Kerja'};
+var TOOL_ROOM=Object.assign({}, DEFAULT_TOOL_ROOM);
+var currentRooms=DEFAULT_ROOMS;
+function roomKey(name){ return String(name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'room'; }
+function roomListFromFeed(data){ return (data&&data.rooms&&data.rooms.length)?data.rooms:DEFAULT_ROOMS; }
+function roomNameForTool(tool){ return TOOL_ROOM[tool]||currentRooms[0].name; }
+var AGENT_NAMES={};  /* optional display-name overrides by feed key */
+function displayName(key){ var a=lastData&&lastData.agents&&lastData.agents[key]; return AGENT_NAMES[key]||(a&&a.display_name)||key.charAt(0).toUpperCase()+key.slice(1); }
 
 /* live state — only ever filled from the feed */
 var lastData=null;        /* last successfully parsed feed payload */
@@ -361,26 +399,33 @@ var agentZone={};  /* filled per agent by renderAgentCard */
 
 /* which zone an agent is "in", from its status + latest event */
 function zoneFor(agentData){
-  if(!agentData) return 'idle';
-  if(agentData.status==='IDLE') return 'idle';
+  var idleRoom='Pantry';
+  var found=false;
+  currentRooms.forEach(function(r){ if(r.name==='Pantry') found=true; });
+  if(!found && currentRooms.length) idleRoom=currentRooms[currentRooms.length-1].name;
+  if(!agentData) return idleRoom;
+  if(agentData.status==='IDLE') return idleRoom;
   var evs=agentData.events||[];
   var ev=evs.length?evs[0]:null;
-  if(!ev) return 'desk';
-  if(ev.kind==='thinking') return 'desk';
-  if(ev.kind==='model_call') return 'desk';
-  if(ev.kind==='error') return 'dev';
-  var t=ev.tool||'';
-  if(t==='terminal') return 'dev';
-  if(t==='write_file'||t==='read_file'||t==='file_write'||t==='file_read') return 'docs';
-  if(t==='web_search'||t==='web_extract'||t==='search') return 'web';
-  return 'desk';
+  if(!ev) return roomNameForTool('');
+  if(ev.kind==='thinking'||ev.kind==='model_call') return roomNameForTool('');
+  if(ev.kind==='error') return roomNameForTool('terminal');
+  return roomNameForTool(ev.tool||'');
 }
 
 /* ================= zones UI ================= */
 var zonesEl=$('zones');
 var zoneEls={};
-Object.keys(ZONES).forEach(function(k){
-  var z=ZONES[k];
+var builtRooms='';
+function buildRooms(roomList){
+  var sig=roomList.map(function(r){return r.name;}).join('|');
+  if(sig===builtRooms) return;
+  builtRooms=sig;
+  currentRooms=roomList;
+  zonesEl.textContent='';
+  zoneEls={};
+  roomList.forEach(function(z){
+  var k=roomKey(z.name);
   var d=document.createElement('div'); d.className='panel zone'; d.id='zone-'+k;
   var name=document.createElement('div'); name.className='zname';
   var dot=document.createElement('span'); dot.className='zdot'; dot.style.background='var(--grey)';
@@ -392,13 +437,15 @@ Object.keys(ZONES).forEach(function(k){
   var vis=document.createElement('div'); vis.className='zvisits'; vis.textContent='0 events';
   d.appendChild(name); d.appendChild(tool); d.appendChild(occ); d.appendChild(track); d.appendChild(vis);
   zonesEl.appendChild(d);
-  zoneEls[k]={root:d,occ:occ,fill:fill,vis:vis,dot:dot};
-});
+  zoneEls[k]={root:d,occ:occ,fill:fill,vis:vis,dot:dot,name:z.name};
+  });
+}
 function renderZones(counts){
   var max=1; Object.keys(counts).forEach(function(k){ if(counts[k]>max) max=counts[k]; });
-  Object.keys(ZONES).forEach(function(k){
-    var here=Object.keys(agentZone).filter(function(a){return agentZone[a]===k && lastData && lastData.agents && lastData.agents[a];});
+  Object.keys(zoneEls).forEach(function(k){
     var el=zoneEls[k];
+    var name=el.name;
+    var here=Object.keys(agentZone).filter(function(a){return agentZone[a]===name && lastData && lastData.agents && lastData.agents[a];});
     el.root.classList.toggle('active', here.length>0);
     el.dot.style.background=here.length>0?'var(--accent)':'var(--grey)';
     el.occ.textContent='';
@@ -406,13 +453,14 @@ function renderZones(counts){
       here.forEach(function(a,i){
         if(i>0) el.occ.appendChild(document.createTextNode(' · '));
         var s=document.createElement('span'); s.className='who';
-        s.textContent=AGENT_NAMES[a]; el.occ.appendChild(s);
+        s.textContent=displayName(a); el.occ.appendChild(s);
       });
     } else {
       var e=document.createElement('span'); e.className='empty'; e.textContent='empty'; el.occ.appendChild(e);
     }
-    el.fill.style.width=(counts[k]/max*100)+'%';
-    el.vis.textContent=counts[k]+(counts[k]===1?' event':' events');
+    var n=counts[name]||0;
+    el.fill.style.width=(n/max*100)+'%';
+    el.vis.textContent=n+(n===1?' event':' events');
   });
 }
 
@@ -482,8 +530,8 @@ function renderLog(merged, stale){
     var ev=item.ev;
     var tr=document.createElement('tr');
     if(ev.kind==='error') tr.className='is-error';
-    var tdT=document.createElement('td'); tdT.className='t-time'; tdT.textContent=wibTime(ev.ts);
-    var tdA=document.createElement('td'); tdA.className='t-agent'; tdA.textContent=AGENT_NAMES[item.agent];
+    var tdT=document.createElement('td'); tdT.className='t-time'; tdT.textContent=localTime(ev.ts);
+    var tdA=document.createElement('td'); tdA.className='t-agent'; tdA.textContent=displayName(item.agent);
     var tdTy=document.createElement('td'); tdTy.className='t-type';
     var dot=document.createElement('span'); dot.className='tdot'; dot.style.background=kindColor(ev.kind);
     var lab=document.createElement('span'); lab.className='tlabel';
@@ -500,7 +548,7 @@ function renderTopbar(){
   var chip=$('modechip');
   chip.classList.toggle('live', feedLive);
   chip.classList.toggle('offline', !feedLive);
-  $('modetext').textContent=feedLive?'MODE LIVE':(usingSnapshot&&lastGenMs?'SNAPSHOT '+hmFmt.format(new Date(lastGenMs))+' WIB':'FEED OFFLINE');
+  $('modetext').textContent=feedLive?'MODE LIVE':(usingSnapshot&&lastGenMs?'SNAPSHOT '+hmFmt.format(new Date(lastGenMs))+(TZ_ABBR?' '+TZ_ABBR:''):'FEED OFFLINE');
   var pill=$('syspill');
   if(!lastData){
     pill.textContent='NO FEED DATA';
@@ -512,7 +560,7 @@ function renderTopbar(){
   pill.textContent=anyErr?'AGENT ERROR':'ALL SYSTEMS NOMINAL';
   pill.classList.toggle('alert',anyErr);
   $('feednote').textContent=lastGenMs
-    ? (feedLive?'updated ':(usingSnapshot?'snapshot ':'last update '))+tzFmt.format(new Date(lastGenMs))+' WIB'
+    ? (feedLive?'updated ':(usingSnapshot?'snapshot ':'last update '))+tzFmt.format(new Date(lastGenMs))+(TZ_ABBR?' '+TZ_ABBR:'')
     : 'waiting for feed…';
 }
 
@@ -533,14 +581,14 @@ function renderAgentCard(key, a){
   var evs=a.events||[];
   var latest=evs.length?evs[0]:null;
   if(st==='IDLE'){
-    $('task-'+key).textContent='idle — last activity '+wibHM(a.last_activity_wib)+' WIB';
+    $('task-'+key).textContent='idle — last activity '+localHM(a.last_activity_wib)+(TZ_ABBR?' '+TZ_ABBR:'');
   } else if(latest&&latest.text){
     $('task-'+key).textContent=scrubCost(latest.text);
   }
 
   agentZone[key]=zoneFor(a);
   $('dot-'+key).style.background=latest?kindColor(latest.kind):'var(--grey)';
-  $('tag-'+key).textContent=ZONES[agentZone[key]].name+' · '+((latest&&((latest.kind==='tool_call'&&latest.tool)||latest.kind))||(st==='IDLE'?'idle':'—'));
+  $('tag-'+key).textContent=agentZone[key]+' · '+((latest&&((latest.kind==='tool_call'&&latest.tool)||latest.kind))||(st==='IDLE'?'idle':'—'));
 
   var s=a.session||null;
   if(s){
@@ -562,11 +610,14 @@ function renderAgentCard(key, a){
 /* ================= apply a feed payload ================= */
 function applyFeed(data){
   lastData=data;
-  lastGenMs=data.generated_at_wib?Date.parse(data.generated_at_wib):0;
+  lastGenMs=data.generated_at_utc?Date.parse(data.generated_at_utc):(data.generated_at_wib?Date.parse(data.generated_at_wib):0);
+  if(typeof data.showCost==='boolean'&&FEED_PARAMS.get('cost')===null) SHOW_COST=data.showCost;
+  if(data.toolRooms) Object.keys(data.toolRooms).forEach(function(t){ TOOL_ROOM[t]=data.toolRooms[t]; });
   var agents=data.agents||{};
 
   /* agent cards */
-  Object.keys(AGENT_NAMES).forEach(function(k){ renderAgentCard(k, agents[k]); });
+  buildCards(Object.keys(agents));
+  Object.keys(agents).forEach(function(k){ renderAgentCard(k, agents[k]); });
 
   /* merged event log, newest first */
   var merged=[];
@@ -595,14 +646,14 @@ function applyFeed(data){
   drawSpark(sparkSum);
 
   /* zones: counts summed from agents[x].zones (keyed by zone name) */
-  var zoneCounts={desk:0,web:0,dev:0,docs:0,idle:0};
+  var zoneCounts={};
   Object.keys(agents).forEach(function(k){
     var zs=agents[k].zones||{};
     Object.keys(zs).forEach(function(name){
-      var zk=ZONE_BY_NAME[name];
-      if(zk) zoneCounts[zk]+=zs[name]||0;
+      zoneCounts[name]=(zoneCounts[name]||0)+(zs[name]||0);
     });
   });
+  buildRooms(roomListFromFeed(data));
   renderZones(zoneCounts);
 
   renderTopbar();
@@ -626,52 +677,74 @@ function markOffline(){
   }
 }
 function fetchFeed(){
-  fetch(FEED_URL,{cache:'no-store'})
-    .then(function(r){
-      if(!r.ok) throw new Error('HTTP '+r.status);
-      return r.json();
-    })
-    .then(function(data){
-      var genMs=data&&data.generated_at_wib?Date.parse(data.generated_at_wib):0;
-      feedLive=!!(genMs && (Date.now()-genMs)<STALE_MS);
-      usingSnapshot=false;
-      applyFeed(data);
-      if(!feedLive) markOffline();
-    })
-    .catch(function(){
+  var urls=FEED_URLS.slice();
+  var i=0;
+  function next(){
+    if(i>=urls.length){
+      /* every source failed: show runtime demo data (once) so the
+         board still renders, clearly labelled SNAPSHOT */
+      if(!lastData){
+        usingSnapshot=true;
+        feedLive=false;
+        applyFeed(buildDemoData());
+      }
       markOffline();
-    });
+      return;
+    }
+    var u=urls[i++];
+    fetch(u,{cache:'no-store'})
+      .then(function(r){
+        if(!r.ok) throw new Error('HTTP '+r.status);
+        return r.json();
+      })
+      .then(function(data){
+        var genMs=data&&data.generated_at_utc?Date.parse(data.generated_at_utc):(data&&data.generated_at_wib?Date.parse(data.generated_at_wib):0);
+        feedLive=!!(genMs && (Date.now()-genMs)<STALE_MS);
+        usingSnapshot=false;
+        applyFeed(data);
+        if(!feedLive) markOffline();
+      })
+      .catch(function(){ next(); });
+  }
+  next();
 }
 
 /* uptime ticker + staleness watchdog */
 setInterval(function(){
   Object.keys(uptimeAnchor).forEach(function(k){
     var anchor=uptimeAnchor[k];
-    $('up-'+k).textContent=anchor?fmtDur((Date.now()-anchor)/1000):'--:--:--';
+    var el=$('up-'+k);
+    if(el) el.textContent=anchor?fmtDur((Date.now()-anchor)/1000):'--:--:--';
   });
   if(feedLive && lastGenMs && (Date.now()-lastGenMs)>=STALE_MS) markOffline();
 },1000);
 
-/* Build one card per AGENT_NAMES entry, so the board works with one
-   agent, two, or more. Runs before any feed data is applied. */
-function buildCards(){
+/* Cards are built from the feed: one per agent key in the payload, so
+   the board adapts to one agent, two, or more — no config edit needed.
+   Called from applyFeed() whenever the key set changes. */
+var builtKeys='';
+function buildCards(keys){
+  var sig=keys.slice().sort().join(',');
+  if(sig===builtKeys) return;
+  builtKeys=sig;
   var tpl=document.getElementById('agent-card-template').innerHTML;
   var host=document.getElementById('agents');
   host.textContent='';
-  Object.keys(AGENT_NAMES).forEach(function(k){
+  keys.forEach(function(k){
+    var name=displayName(k);
     var html=tpl.split('__KEY__').join(k)
-                .split('__NAME__').join(AGENT_NAMES[k])
-                .split('__INITIAL__').join(AGENT_NAMES[k].charAt(0));
+                .split('__NAME__').join(name)
+                .split('__INITIAL__').join(name.charAt(0));
     var wrap=document.createElement('div');
     wrap.innerHTML=html;
     host.appendChild(wrap.firstElementChild);
   });
+  Object.keys(uptimeAnchor).forEach(function(k){ if(keys.indexOf(k)<0) delete uptimeAnchor[k]; });
+  Object.keys(agentZone).forEach(function(k){ if(keys.indexOf(k)<0) delete agentZone[k]; });
 }
-buildCards();
 
-/* initial state: render the demo snapshot right away,
-   so the board shows something even where the live fetch is blocked;
-   polling below takes over with live data as soon as a fetch succeeds */
+/* initial state: waiting view; the first fetch below takes over with
+   live data, or runtime demo data if every feed source fails */
 if(SNAPSHOT){
   usingSnapshot=true;
   feedLive=false;
@@ -680,7 +753,8 @@ if(SNAPSHOT){
   renderWaitingLog();
   renderBars({});
   drawSpark(null);
-  renderZones({desk:0,web:0,dev:0,docs:0,idle:0});
+  buildRooms(DEFAULT_ROOMS);
+  renderZones({});
   renderTopbar();
 }
 

@@ -1,0 +1,1 @@
+{"description":"Virtual Office for Hermes — see what your Hermes agent is doing, live.","engines":{"node":">=18"},"name":"virtual-office-hermes","scripts":{"start":"node server.js"},"version":"2.0.0"}
