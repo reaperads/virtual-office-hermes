@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<title>Virtual Office</title>
+<style>
+  :root{
+    --bg:#0d1117;
+    --panel:#161b22;
+    --panel2:#0d1117;
+    --track:#21262d;
+    --hover:#1c2128;
+    --line:#30363d;
+    --ink:#e6edf3;
+    --dim:#8b949e;
+    --faint:#6e7681;
+    --accent:#22d3ee;
+    --green:#3fb950;
+    --amber:#d29922;
+    --red:#f85149;
+    --grey:#8b949e;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --pixel:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--sans); font-size:14px; font-weight:400; line-height:1.4;
+    display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+  }
+  h1,h2{margin:0; font-weight:600;}
+  .mono{font-family:var(--mono);}
+
+  /* ================= top bar ================= */
+  #topbar{
+    flex:0 0 auto; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    padding:6px 12px; background:var(--panel); border-bottom:3px solid var(--line);
+  }
+  #topbar .brand{font-family:var(--pixel); font-size:11px; font-weight:400; letter-spacing:0; white-space:nowrap; color:var(--ink);}
+  #topbar .brand .accent{color:var(--faint);}
+  #clockwrap{display:flex; align-items:baseline; gap:8px; white-space:nowrap;}
+  #clock{font-family:var(--mono); font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--ink);}
+  #date{color:var(--dim); font-size:12.5px;}
+  #topright{margin-left:auto; display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+  .chip{
+    display:inline-flex; align-items:center; gap:7px; white-space:nowrap;
+    font-family:var(--pixel); font-size:8px; font-weight:400; letter-spacing:0; line-height:1.5;
+    border:2px solid var(--line); border-radius:0; padding:5px 8px; background:var(--panel2);
+  }
+  .chip .dot{width:8px; height:8px; border-radius:0; background:var(--grey); animation:pulse 1s steps(2,end) infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  #modechip.live{color:var(--green); border-color:var(--green);}
+  #modechip.live .dot{background:var(--green);}
+  #modechip.offline{color:var(--amber); border-color:var(--amber);}
+  #modechip.offline .dot{background:var(--amber);}
+  #syspill{color:var(--green); border-color:var(--green);}
+  #syspill.alert{color:var(--red); border-color:var(--red);}
+  #syspill.unknown{color:var(--grey); border-color:var(--line);}
+
+  /* ================= layout ================= */
+  #main{
+    flex:1 1 auto; min-height:0; display:grid; gap:8px; padding:8px;
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  .panel{background:var(--panel); border:2px solid var(--line); border-radius:0; box-shadow:4px 4px 0 #000;}
+  .panel h2{
+    font-family:var(--pixel); font-size:9px; font-weight:400; letter-spacing:0; color:var(--dim);
+    padding:8px 10px; border-bottom:2px solid var(--line); display:flex; align-items:center; gap:8px;
+  }
+  .panel h2 .live{width:8px; height:8px; border-radius:0; background:var(--red); animation:pulse 1s steps(2,end) infinite;}
+  #feednote{margin-left:auto; font-family:var(--mono); font-size:10.5px; font-weight:400; color:var(--faint); white-space:nowrap;}
+
+  /* ================= agent cards ================= */
+  #agents{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .agent{padding:10px 12px; display:flex; flex-direction:column; gap:7px;}
+  .agent .head{display:flex; align-items:flex-start; gap:10px;}
+  .avatar{
+    flex:0 0 auto; width:38px; height:38px; border-radius:0; background:var(--track);
+    border:2px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    font-family:var(--pixel); font-size:14px; font-weight:400;
+  }
+  .avatar{color:var(--dim);}
+  img.avatar{
+    display:block; padding:0; object-fit:cover; image-rendering:pixelated;
+    box-shadow:2px 2px 0 #000; background:#000;
+  }
+  .agent .who{min-width:0;}
+  .agent .name{font-family:var(--pixel); font-size:12px; font-weight:400; letter-spacing:0; line-height:1.4;}
+  .agent .model{color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .status{
+    margin-left:auto; flex:0 0 auto; display:inline-flex; align-items:center; gap:7px;
+    font-family:var(--pixel); font-size:8px; font-weight:400; letter-spacing:0; line-height:1.5;
+    border:2px solid var(--line); border-radius:0; padding:4px 8px; white-space:nowrap;
+  }
+  .status .sdot{width:8px; height:8px; border-radius:0;}
+  .status.working{color:var(--green); border-color:var(--green);} .status.working .sdot{background:var(--green);}
+  .status.busy{color:var(--amber); border-color:var(--amber);} .status.busy .sdot{background:var(--amber);}
+  .status.error{color:var(--red); border-color:var(--red);} .status.error .sdot{background:var(--red);}
+  .status.idle{color:var(--grey); border-color:var(--line);} .status.idle .sdot{background:var(--grey);}
+  .agent.error-state{border-color:var(--red);}
+  .agent .task{
+    font-family:var(--pixel); font-size:10px; font-weight:400; line-height:1.7; min-height:17px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .agent.error-state .task{color:var(--red);}
+  .agent .meta{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+  .tag{
+    display:inline-flex; align-items:center; gap:7px;
+    font-family:var(--pixel); font-size:7px; line-height:1.6;
+    border:2px solid var(--line); border-radius:0; padding:3px 7px; background:var(--panel2);
+    white-space:nowrap;
+  }
+  .tag .tdot{width:8px; height:8px; border-radius:0;}
+  .agent .stats{
+    display:flex; gap:0; border-top:2px solid var(--line); padding-top:8px; flex-wrap:wrap;
+  }
+  .agent .stat{padding-right:12px; margin-right:12px; border-right:1px solid var(--line);}
+  .agent .stat:last-child{border-right:none; margin-right:0; padding-right:0;}
+  .agent .stat .k{font-family:var(--pixel); font-size:7px; letter-spacing:0; color:var(--faint); font-weight:400; line-height:1.6;}
+  .agent .stat .v{font-family:var(--pixel); font-size:11px; font-weight:400; margin-top:3px;}
+  .agent .stat .v.today{font-size:9px; line-height:1.7;}
+
+  /* ================= row 2 ================= */
+  #row2{display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:8px; min-height:0;}
+  #logpanel{display:flex; flex-direction:column; min-height:0;}
+  #logscroll{overflow-y:auto; min-height:0; scrollbar-width:thin; scrollbar-color:var(--line) transparent;}
+  table{border-collapse:collapse; width:100%;}
+  thead th{
+    position:sticky; top:0; background:var(--panel); z-index:1;
+    text-align:left; font-family:var(--pixel); font-size:8px; letter-spacing:0; color:var(--faint); font-weight:400;
+    padding:6px 10px; border-bottom:2px solid var(--line);
+  }
+  tbody td{padding:4px 10px; border-bottom:1px solid var(--track); vertical-align:top;}
+  tbody tr:hover{background:var(--hover);}
+  td.t-time{font-family:var(--mono); font-size:12px; color:var(--dim); white-space:nowrap; font-variant-numeric:tabular-nums;}
+  td.t-agent{font-weight:600; white-space:nowrap;}
+  td.t-type{white-space:nowrap;}
+  td.t-type .tdot{display:inline-block; width:8px; height:8px; border-radius:0; margin-right:7px;}
+  td.t-type .tlabel{font-family:var(--mono); font-size:12px; color:var(--dim);}
+  td.t-text{font-family:var(--mono); font-size:12.5px; word-break:break-word;}
+  tr.is-error td.t-text{color:var(--red);}
+  #logbody.stale tr{opacity:.5;}
+  td.waiting{font-family:var(--mono); font-size:12.5px; color:var(--faint); font-style:italic; padding:14px 10px;}
+
+  /* ================= traffic ================= */
+  #traffic{display:flex; flex-direction:column; min-height:0;}
+  #bars{padding:8px 10px 2px; display:flex; flex-direction:column; gap:6px;}
+  .bar-row{display:grid; grid-template-columns:96px minmax(0,1fr) 34px; align-items:center; gap:8px;}
+  .bar-row .blabel{font-family:var(--pixel); font-size:7px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .bar-track{height:10px; background:var(--track); border-radius:0; overflow:hidden;}
+  .bar-fill{height:100%; width:0%; border-radius:0; background-image:repeating-linear-gradient(90deg, transparent 0 9px, var(--track) 9px 12px);}
+  .bar-row .bcount{font-family:var(--pixel); font-size:10px; font-weight:400; text-align:right;}
+  .empty-note{font-family:var(--mono); font-size:12px; color:var(--faint); font-style:italic; padding:2px 0 6px;}
+  #sparkwrap{padding:6px 10px 8px; margin-top:auto;}
+  #sparkwrap .shead{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;}
+  #sparkwrap .shead .k{font-family:var(--pixel); font-size:7px; letter-spacing:0; color:var(--faint); font-weight:400; line-height:1.6;}
+  #sparkwrap .shead .v{font-family:var(--pixel); font-size:11px; font-weight:400; color:var(--accent);}
+  #spark{display:block; width:100%; height:44px; background:var(--panel2); border:2px solid var(--line); border-radius:0;}
+
+  /* ================= zones ================= */
+  #zones{display:grid; grid-template-columns:repeat(5,1fr); gap:8px;}
+  .zone{padding:8px 10px;}
+  .zone.active{border-color:var(--accent);}
+  .zone .zname{font-family:var(--pixel); font-size:8px; font-weight:400; line-height:1.5; display:flex; align-items:center; gap:7px;}
+  .zone .zname .zdot{width:8px; height:8px; border-radius:0; flex:0 0 auto;}
+  .zone .ztool{font-size:11px; color:var(--faint);}
+  .zone .zocc{margin-top:5px; font-size:12.5px; min-height:17px;}
+  .zone .zocc .who{font-weight:600;}
+  .zone .zocc .empty{color:var(--faint); font-style:italic;}
+  .zone .ztrack{height:6px; background:var(--track); border-radius:0; overflow:hidden; margin-top:5px;}
+  .zone .zfill{height:100%; width:0%; background-color:var(--accent); background-image:repeating-linear-gradient(90deg, transparent 0 7px, var(--track) 7px 9px);}
+  .zone .zvisits{font-size:10.5px; color:var(--faint); margin-top:3px;}
+
+  /* ================= responsive ================= */
+  @media (max-width:900px){
+    body{height:auto; overflow:auto;}
+    #main{grid-template-rows:none;}
+    #agents{grid-template-columns:1fr;}
+    #row2{grid-template-columns:1fr;}
+    #logscroll{max-height:380px;}
+    #zones{grid-template-columns:1fr 1fr;}
+    .zone:last-child{grid-column:1 / -1;}
+    #topright{margin-left:0;}
+  }
+  @media (max-width:480px){
+    #zones{grid-template-columns:1fr;}
+    .zone:last-child{grid-column:auto;}
+    .agent .task{font-size:9px; white-space:normal;}
+    #clockwrap{gap:6px;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .chip .dot, .panel h2 .live{animation:none;}
+    .bar-fill, .zone .zfill{transition:none;}
+  }
+</style>
+</head>
+<body>
+  <header id="topbar">
+    <h1 class="brand">VIRTUAL OFFICE</h1>
+    <div id="clockwrap">
+      <span id="clock">--:--:--</span>
+      <span id="date">—</span>
+    </div>
+    <div id="topright">
+      <span class="chip offline" id="modechip"><span class="dot"></span><span id="modetext">LOADING FEED</span></span>
+      <span class="chip unknown" id="syspill">NO FEED DATA</span>
+    </div>
+  </header>
+
+  <div id="main">
+    <!-- Row 1: agents -->
+    <section id="agents" aria-label="Agents">
+    </section>
+    <template id="agent-card-template">
+<article class="panel agent" id="card-__KEY__">
+        <div class="head">
+          <div class="avatar">__INITIAL__</div>
+          <div class="who">
+            <div class="name">__NAME__</div>
+            <div class="model" id="model-__KEY__">—</div>
+          </div>
+          <span class="status idle" id="status-__KEY__"><span class="sdot"></span>—</span>
+        </div>
+        <div class="task" id="task-__KEY__">waiting for feed…</div>
+        <div class="meta">
+          <span class="tag"><span class="tdot" id="dot-__KEY__" style="background:var(--grey)"></span><span id="tag-__KEY__">—</span></span>
+        </div>
+        <div class="stats">
+          <div class="stat"><div class="k">SESSION UPTIME</div><div class="v" id="up-__KEY__">--:--:--</div></div>
+          <div class="stat"><div class="k">TOOL CALLS</div><div class="v" id="tools-__KEY__">—</div></div>
+          <div class="stat"><div class="k">MESSAGES</div><div class="v" id="msgs-__KEY__">—</div></div>
+          <div class="stat"><div class="k">TODAY</div><div class="v today" id="today-__KEY__">—</div></div>
+        </div>
+      </article>
+    </template>
+
+    <!-- Row 2: log + traffic -->
+    <section id="row2">
+      <div class="panel" id="logpanel">
+        <h2><span class="live"></span>LIVE EVENT LOG<span id="feednote">waiting for feed…</span></h2>
+        <div id="logscroll">
+          <table aria-label="Live event log">
+            <thead><tr><th style="width:86px">TIME</th><th style="width:76px">AGENT</th><th style="width:118px">TYPE</th><th>EVENT</th></tr></thead>
+            <tbody id="logbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" id="traffic">
+        <h2>TOOL TRAFFIC</h2>
+        <div id="bars"></div>
+        <div id="sparkwrap">
+          <div class="shead"><span class="k">EVENTS / MIN · LAST 60 MIN</span><span class="v" id="epm">0</span></div>
+          <canvas id="spark" width="272" height="44" aria-label="Events per minute sparkline, last 60 minutes"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 3: zones -->
+    <section id="zones" aria-label="Zone activity"></section>
+  </div>
+
+<script>
+(function(){
+'use strict';
+
+/* ================= config ================= */
+/* ================= config =================
+   Edit these for your own setup.
+   FEED_URL: the published status.json from the collector (see README).
+   SHOW_COST: set false to hide every $ amount on the board. */
+var FEED_URL='./status.json';
+var SHOW_COST=true;
+var POLL_MS=15000;
+var STALE_MS=5*60*1000;
+
+/* Demo snapshot: small fake data so the board renders before the
+   live feed loads. Replace it with your own snapshot, or set
+   SNAPSHOT=null to show nothing until the first live fetch. */
+var SNAPSHOT={"generated_at_wib":"2026-11-29T18:15:44+07:00","agents":{"atlas":{"status":"WORKING","model_line":"demo-router/auto \u00b7 demo-model","last_activity_wib":"2026-11-29T18:13:44+07:00","events":[{"ts":"2026-11-29T11:13:44Z","epoch":1795950824,"kind":"model_call","tool":"demo-router","text":"demo-router/auto \u00b7 12,400 in \u00b7 $0.0124"},{"ts":"2026-11-29T11:12:44Z","epoch":1795950764,"kind":"tool_call","tool":"terminal","text":"terminal completed (6.85s)"},{"ts":"2026-11-29T11:11:44Z","epoch":1795950704,"kind":"model_call","tool":"demo-router","text":"demo-router/auto \u00b7 11,980 in \u00b7 $0.0121"},{"ts":"2026-11-29T11:10:44Z","epoch":1795950644,"kind":"tool_call","tool":"write_file","text":"write_file completed (0.02s)"},{"ts":"2026-11-29T11:09:44Z","epoch":1795950584,"kind":"thinking","tool":null,"text":"conversation turn \u00b7 model=main provider=demo"},{"ts":"2026-11-29T11:08:44Z","epoch":1795950524,"kind":"model_call","tool":"demo-router","text":"demo-router/auto \u00b7 11,540 in \u00b7 $0.0118"},{"ts":"2026-11-29T11:07:44Z","epoch":1795950464,"kind":"thinking","tool":null,"text":"background review complete \u00b7 calls=2 in=24000 out=310"}],"session":{"tool_call_count":57,"message_count":128,"started_at":1795947344,"started_wib":"2026-11-29T17:15:44+07:00","uptime_s":3600},"tool_counts":{"write_file":2,"terminal":2,"thinking":3},"sparkline_60m":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,0,0,1,0,3,2,0,0,0,0,1,0,2,0,0],"zones":{"Meja Kerja":2,"Perpustakaan":0,"Dev Room":1,"Ruang Dokumen":1,"Pantry":0},"usage_daily":[{"date":"2026-11-29","requests":42,"prompt_tokens":128400,"completion_tokens":3200,"cost":1.24,"by_provider":{"demo-router":{"requests":42,"cost":1.24}},"by_model":{"auto|demo-router":{"requests":42,"cost":1.24}}}]},"nova":{"status":"IDLE","model_line":"demo-duo \u00b7 demo-model-2","last_activity_wib":"2026-11-29T17:55:44+07:00","events":[{"ts":"2026-11-29T10:55:44Z","epoch":1795949744,"kind":"thinking","tool":null,"text":"response ready \u00b7 api_calls=4 time=96.2s"},{"ts":"2026-11-29T10:50:44Z","epoch":1795949444,"kind":"tool_call","tool":"terminal","text":"terminal completed (0.46s)"},{"ts":"2026-11-29T10:45:44Z","epoch":1795949144,"kind":"model_call","tool":"demo-duo","text":"demo-duo/demo-model-2 \u00b7 860 in \u00b7 $0.0009"}],"session":{"tool_call_count":12,"message_count":40,"started_at":1795943744,"started_wib":"2026-11-29T16:15:44+07:00","uptime_s":7200},"tool_counts":{"thinking":1,"terminal":1},"sparkline_60m":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"zones":{"Meja Kerja":0,"Perpustakaan":0,"Dev Room":0,"Ruang Dokumen":0,"Pantry":1},"usage_daily":[{"date":"2026-11-29","requests":6,"prompt_tokens":8400,"completion_tokens":120,"cost":0.02,"by_provider":{"demo-duo":{"requests":6,"cost":0.02}},"by_model":{"demo-model-2|demo-duo":{"requests":6,"cost":0.02}}}]}}};
+var usingSnapshot=false;
+
+/* ================= helpers ================= */
+function $(id){return document.getElementById(id);}
+function scrubCost(t){ return SHOW_COST ? t : String(t||'').replace(/\s*·\s*\$[0-9][0-9.,]*/g, ''); }
+
+function pad(n){return (n<10?'0':'')+n;}
+var tzFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+var hmFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',hour12:false});
+var dateFmt=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',weekday:'short',day:'2-digit',month:'short',year:'numeric'});
+function nowWIB(){return tzFmt.format(new Date());}
+function fmtDur(sec){
+  if(sec<0) sec=0;
+  var h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), s=Math.floor(sec%60);
+  return pad(h)+':'+pad(m)+':'+pad(s);
+}
+function fmtInt(n){
+  if(n==null||isNaN(n)) return '—';
+  return Number(n).toLocaleString('en-US');
+}
+function fmtMoney(n){
+  if(n==null||isNaN(n)) return '$0.00';
+  return '$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function wibTime(iso){
+  var d=new Date(iso);
+  return isNaN(d.getTime())?'—':tzFmt.format(d);
+}
+function wibHM(iso){
+  var d=new Date(iso);
+  return isNaN(d.getTime())?'—':hmFmt.format(d);
+}
+
+/* ================= clock ================= */
+function tickClock(){
+  $('clock').textContent=nowWIB()+' WIB';
+  $('date').textContent=dateFmt.format(new Date());
+}
+tickClock(); setInterval(tickClock,1000);
+
+/* ================= model ================= */
+var KIND_COLORS={
+  model_call:'#22d3ee',
+  tool_call:'#3fb950',
+  thinking:'#d29922',
+  error:'#f85149'
+};
+function kindColor(kind){ return KIND_COLORS[kind]||'#8b949e'; }
+
+var ZONES={
+  desk:{name:'Meja Kerja',     tool:'thinking'},
+  web: {name:'Perpustakaan',   tool:'web_search'},
+  dev: {name:'Dev Room',       tool:'terminal'},
+  docs:{name:'Ruang Dokumen',  tool:'write_file / read_file'},
+  idle:{name:'Pantry',         tool:'idle'}
+};
+var ZONE_BY_NAME={
+  'Meja Kerja':'desk',
+  'Perpustakaan':'web',
+  'Dev Room':'dev',
+  'Ruang Dokumen':'docs',
+  'Pantry':'idle'
+};
+var AGENT_NAMES={atlas:'Atlas', nova:'Nova'};
+
+/* live state — only ever filled from the feed */
+var lastData=null;        /* last successfully parsed feed payload */
+var lastGenMs=0;          /* generated_at_wib of lastData, epoch ms */
+var feedLive=false;       /* last fetch ok AND data fresh (<5 min) */
+var uptimeAnchor={};  /* filled per agent by renderAgentCard */  /* epoch ms when the session started */
+var agentZone={};  /* filled per agent by renderAgentCard */
+
+/* which zone an agent is "in", from its status + latest event */
+function zoneFor(agentData){
+  if(!agentData) return 'idle';
+  if(agentData.status==='IDLE') return 'idle';
+  var evs=agentData.events||[];
+  var ev=evs.length?evs[0]:null;
+  if(!ev) return 'desk';
+  if(ev.kind==='thinking') return 'desk';
+  if(ev.kind==='model_call') return 'desk';
+  if(ev.kind==='error') return 'dev';
+  var t=ev.tool||'';
+  if(t==='terminal') return 'dev';
+  if(t==='write_file'||t==='read_file'||t==='file_write'||t==='file_read') return 'docs';
+  if(t==='web_search'||t==='web_extract'||t==='search') return 'web';
+  return 'desk';
+}
+
+/* ================= zones UI ================= */
+var zonesEl=$('zones');
+var zoneEls={};
+Object.keys(ZONES).forEach(function(k){
+  var z=ZONES[k];
+  var d=document.createElement('div'); d.className='panel zone'; d.id='zone-'+k;
+  var name=document.createElement('div'); name.className='zname';
+  var dot=document.createElement('span'); dot.className='zdot'; dot.style.background='var(--grey)';
+  name.appendChild(dot); name.appendChild(document.createTextNode(z.name));
+  var tool=document.createElement('div'); tool.className='ztool'; tool.textContent=z.tool;
+  var occ=document.createElement('div'); occ.className='zocc';
+  var track=document.createElement('div'); track.className='ztrack';
+  var fill=document.createElement('div'); fill.className='zfill'; track.appendChild(fill);
+  var vis=document.createElement('div'); vis.className='zvisits'; vis.textContent='0 events';
+  d.appendChild(name); d.appendChild(tool); d.appendChild(occ); d.appendChild(track); d.appendChild(vis);
+  zonesEl.appendChild(d);
+  zoneEls[k]={root:d,occ:occ,fill:fill,vis:vis,dot:dot};
+});
+function renderZones(counts){
+  var max=1; Object.keys(counts).forEach(function(k){ if(counts[k]>max) max=counts[k]; });
+  Object.keys(ZONES).forEach(function(k){
+    var here=Object.keys(agentZone).filter(function(a){return agentZone[a]===k && lastData && lastData.agents && lastData.agents[a];});
+    var el=zoneEls[k];
+    el.root.classList.toggle('active', here.length>0);
+    el.dot.style.background=here.length>0?'var(--accent)':'var(--grey)';
+    el.occ.textContent='';
+    if(here.length){
+      here.forEach(function(a,i){
+        if(i>0) el.occ.appendChild(document.createTextNode(' · '));
+        var s=document.createElement('span'); s.className='who';
+        s.textContent=AGENT_NAMES[a]; el.occ.appendChild(s);
+      });
+    } else {
+      var e=document.createElement('span'); e.className='empty'; e.textContent='empty'; el.occ.appendChild(e);
+    }
+    el.fill.style.width=(counts[k]/max*100)+'%';
+    el.vis.textContent=counts[k]+(counts[k]===1?' event':' events');
+  });
+}
+
+/* ================= traffic bars ================= */
+var barsEl=$('bars');
+function renderBars(toolCounts){
+  barsEl.textContent='';
+  var entries=Object.keys(toolCounts).map(function(t){return [t,toolCounts[t]];});
+  entries.sort(function(a,b){return b[1]-a[1];});
+  entries=entries.slice(0,8);
+  if(!entries.length){
+    var note=document.createElement('div'); note.className='empty-note'; note.textContent='waiting for feed…';
+    barsEl.appendChild(note);
+    return;
+  }
+  var max=1; entries.forEach(function(e){ if(e[1]>max) max=e[1]; });
+  entries.forEach(function(e){
+    var row=document.createElement('div'); row.className='bar-row';
+    var lab=document.createElement('span'); lab.className='blabel'; lab.textContent=e[0]; lab.title=e[0];
+    var track=document.createElement('div'); track.className='bar-track';
+    var fill=document.createElement('div'); fill.className='bar-fill';
+    fill.style.backgroundColor='var(--accent)';
+    fill.style.width=(e[1]/max*100)+'%';
+    track.appendChild(fill);
+    var cnt=document.createElement('span'); cnt.className='bcount'; cnt.textContent=e[1];
+    row.appendChild(lab); row.appendChild(track); row.appendChild(cnt);
+    barsEl.appendChild(row);
+  });
+}
+
+/* ================= sparkline (feed sparkline_60m, summed) ================= */
+var spark=$('spark'), sctx=spark.getContext('2d');
+function drawSpark(values){
+  var vals=[];
+  for(var i=0;i<60;i++) vals.push(values&&values[i]?values[i]:0);
+  var w=spark.width, h=spark.height;
+  sctx.clearRect(0,0,w,h);
+  sctx.strokeStyle='#21262d'; sctx.lineWidth=1;
+  sctx.beginPath(); sctx.moveTo(0,h-8.5); sctx.lineTo(w,h-8.5); sctx.stroke();
+  var max=Math.max(2, Math.max.apply(null,vals));
+  sctx.beginPath();
+  var prevY=0;
+  vals.forEach(function(v,i){
+    var x=Math.round(i/(59)*(w-8)+4), y=Math.round(h-6-(v/max)*(h-14));
+    if(i===0) sctx.moveTo(x,y); else { sctx.lineTo(x,prevY); sctx.lineTo(x,y); }
+    prevY=y;
+  });
+  sctx.strokeStyle='#22d3ee'; sctx.lineWidth=2;
+  sctx.stroke();
+  $('epm').textContent=vals[59];
+}
+
+/* ================= log ================= */
+var logBody=$('logbody');
+function renderWaitingLog(){
+  logBody.className='';
+  logBody.textContent='';
+  var tr=document.createElement('tr');
+  var td=document.createElement('td'); td.className='waiting'; td.colSpan=4; td.textContent='waiting for feed…';
+  tr.appendChild(td); logBody.appendChild(tr);
+}
+function renderLog(merged, stale){
+  if(!merged.length){ renderWaitingLog(); return; }
+  logBody.className=stale?'stale':'';
+  logBody.textContent='';
+  merged.slice(0,100).forEach(function(item){
+    var ev=item.ev;
+    var tr=document.createElement('tr');
+    if(ev.kind==='error') tr.className='is-error';
+    var tdT=document.createElement('td'); tdT.className='t-time'; tdT.textContent=wibTime(ev.ts);
+    var tdA=document.createElement('td'); tdA.className='t-agent'; tdA.textContent=AGENT_NAMES[item.agent];
+    var tdTy=document.createElement('td'); tdTy.className='t-type';
+    var dot=document.createElement('span'); dot.className='tdot'; dot.style.background=kindColor(ev.kind);
+    var lab=document.createElement('span'); lab.className='tlabel';
+    lab.textContent=(ev.kind==='tool_call'&&ev.tool)?ev.tool:(ev.kind||'event');
+    tdTy.appendChild(dot); tdTy.appendChild(lab);
+    var tdX=document.createElement('td'); tdX.className='t-text'; tdX.textContent=scrubCost(ev.text);
+    tr.appendChild(tdT); tr.appendChild(tdA); tr.appendChild(tdTy); tr.appendChild(tdX);
+    logBody.appendChild(tr);
+  });
+}
+
+/* ================= top bar ================= */
+function renderTopbar(){
+  var chip=$('modechip');
+  chip.classList.toggle('live', feedLive);
+  chip.classList.toggle('offline', !feedLive);
+  $('modetext').textContent=feedLive?'MODE LIVE':(usingSnapshot&&lastGenMs?'SNAPSHOT '+hmFmt.format(new Date(lastGenMs))+' WIB':'FEED OFFLINE');
+  var pill=$('syspill');
+  if(!lastData){
+    pill.textContent='NO FEED DATA';
+    pill.classList.remove('alert'); pill.classList.add('unknown');
+    return;
+  }
+  pill.classList.remove('unknown');
+  var anyErr=Object.keys(lastData.agents||{}).some(function(k){return lastData.agents[k]&&lastData.agents[k].status==='ERROR';});
+  pill.textContent=anyErr?'AGENT ERROR':'ALL SYSTEMS NOMINAL';
+  pill.classList.toggle('alert',anyErr);
+  $('feednote').textContent=lastGenMs
+    ? (feedLive?'updated ':(usingSnapshot?'snapshot ':'last update '))+tzFmt.format(new Date(lastGenMs))+' WIB'
+    : 'waiting for feed…';
+}
+
+/* ================= agent cards ================= */
+function renderAgentCard(key, a){
+  if(!a) return;
+  var statusEl=$('status-'+key);
+  var st=(a.status||'').toUpperCase();
+  var cls=st==='WORKING'?'working':(st==='ERROR'?'error':'idle');
+  statusEl.className='status '+cls;
+  statusEl.textContent='';
+  var sd=document.createElement('span'); sd.className='sdot';
+  statusEl.appendChild(sd);
+  statusEl.appendChild(document.createTextNode(st||'—'));
+  $('card-'+key).classList.toggle('error-state', st==='ERROR');
+  if(a.model_line) $('model-'+key).textContent=a.model_line;
+
+  var evs=a.events||[];
+  var latest=evs.length?evs[0]:null;
+  if(st==='IDLE'){
+    $('task-'+key).textContent='idle — last activity '+wibHM(a.last_activity_wib)+' WIB';
+  } else if(latest&&latest.text){
+    $('task-'+key).textContent=scrubCost(latest.text);
+  }
+
+  agentZone[key]=zoneFor(a);
+  $('dot-'+key).style.background=latest?kindColor(latest.kind):'var(--grey)';
+  $('tag-'+key).textContent=ZONES[agentZone[key]].name+' · '+((latest&&((latest.kind==='tool_call'&&latest.tool)||latest.kind))||(st==='IDLE'?'idle':'—'));
+
+  var s=a.session||null;
+  if(s){
+    $('tools-'+key).textContent=fmtInt(s.tool_call_count);
+    $('msgs-'+key).textContent=fmtInt(s.message_count);
+    if(typeof s.started_at==='number'&&s.started_at>0) uptimeAnchor[key]=s.started_at*1000;
+    else if(s.started_wib&&!isNaN(Date.parse(s.started_wib))) uptimeAnchor[key]=Date.parse(s.started_wib);
+    else if(typeof s.uptime_s==='number') uptimeAnchor[key]=Date.now()-s.uptime_s*1000;
+  } else {
+    $('tools-'+key).textContent='—';
+    $('msgs-'+key).textContent='—';
+    uptimeAnchor[key]=null;
+  }
+
+  var today=(a.usage_daily&&a.usage_daily.length)?a.usage_daily[0]:null;
+  $('today-'+key).textContent=today?(fmtInt(today.requests)+' calls'+(SHOW_COST?' · '+fmtMoney(today.cost):'')):'—';
+}
+
+/* ================= apply a feed payload ================= */
+function applyFeed(data){
+  lastData=data;
+  lastGenMs=data.generated_at_wib?Date.parse(data.generated_at_wib):0;
+  var agents=data.agents||{};
+
+  /* agent cards */
+  Object.keys(AGENT_NAMES).forEach(function(k){ renderAgentCard(k, agents[k]); });
+
+  /* merged event log, newest first */
+  var merged=[];
+  Object.keys(agents).forEach(function(k){
+    (agents[k].events||[]).forEach(function(ev){
+      merged.push({agent:k, ev:ev, t:(typeof ev.epoch==='number'?ev.epoch*1000:Date.parse(ev.ts))||0});
+    });
+  });
+  merged.sort(function(a,b){return b.t-a.t;});
+  renderLog(merged, !feedLive && !usingSnapshot);
+
+  /* tool traffic: tool_counts summed across both agents */
+  var toolCounts={};
+  Object.keys(agents).forEach(function(k){
+    var tc=agents[k].tool_counts||{};
+    Object.keys(tc).forEach(function(t){ toolCounts[t]=(toolCounts[t]||0)+(tc[t]||0); });
+  });
+  renderBars(toolCounts);
+
+  /* sparkline: sparkline_60m summed across both agents */
+  var sparkSum=new Array(60).fill(0);
+  Object.keys(agents).forEach(function(k){
+    var sp=agents[k].sparkline_60m||[];
+    for(var i=0;i<60;i++) sparkSum[i]+=(sp[i]||0);
+  });
+  drawSpark(sparkSum);
+
+  /* zones: counts summed from agents[x].zones (keyed by zone name) */
+  var zoneCounts={desk:0,web:0,dev:0,docs:0,idle:0};
+  Object.keys(agents).forEach(function(k){
+    var zs=agents[k].zones||{};
+    Object.keys(zs).forEach(function(name){
+      var zk=ZONE_BY_NAME[name];
+      if(zk) zoneCounts[zk]+=zs[name]||0;
+    });
+  });
+  renderZones(zoneCounts);
+
+  renderTopbar();
+}
+
+/* ================= polling ================= */
+function markOffline(){
+  feedLive=false;
+  renderTopbar();
+  if(lastData){
+    /* keep the last loaded rows, greyed */
+    var agents=lastData.agents||{};
+    var merged=[];
+    Object.keys(agents).forEach(function(k){
+      (agents[k].events||[]).forEach(function(ev){
+        merged.push({agent:k, ev:ev, t:(typeof ev.epoch==='number'?ev.epoch*1000:Date.parse(ev.ts))||0});
+      });
+    });
+    merged.sort(function(a,b){return b.t-a.t;});
+    if(merged.length) renderLog(merged, !usingSnapshot);
+  }
+}
+function fetchFeed(){
+  fetch(FEED_URL,{cache:'no-store'})
+    .then(function(r){
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      return r.json();
+    })
+    .then(function(data){
+      var genMs=data&&data.generated_at_wib?Date.parse(data.generated_at_wib):0;
+      feedLive=!!(genMs && (Date.now()-genMs)<STALE_MS);
+      usingSnapshot=false;
+      applyFeed(data);
+      if(!feedLive) markOffline();
+    })
+    .catch(function(){
+      markOffline();
+    });
+}
+
+/* uptime ticker + staleness watchdog */
+setInterval(function(){
+  Object.keys(uptimeAnchor).forEach(function(k){
+    var anchor=uptimeAnchor[k];
+    $('up-'+k).textContent=anchor?fmtDur((Date.now()-anchor)/1000):'--:--:--';
+  });
+  if(feedLive && lastGenMs && (Date.now()-lastGenMs)>=STALE_MS) markOffline();
+},1000);
+
+/* Build one card per AGENT_NAMES entry, so the board works with one
+   agent, two, or more. Runs before any feed data is applied. */
+function buildCards(){
+  var tpl=document.getElementById('agent-card-template').innerHTML;
+  var host=document.getElementById('agents');
+  host.textContent='';
+  Object.keys(AGENT_NAMES).forEach(function(k){
+    var html=tpl.split('__KEY__').join(k)
+                .split('__NAME__').join(AGENT_NAMES[k])
+                .split('__INITIAL__').join(AGENT_NAMES[k].charAt(0));
+    var wrap=document.createElement('div');
+    wrap.innerHTML=html;
+    host.appendChild(wrap.firstElementChild);
+  });
+}
+buildCards();
+
+/* initial state: render the demo snapshot right away,
+   so the board shows something even where the live fetch is blocked;
+   polling below takes over with live data as soon as a fetch succeeds */
+if(SNAPSHOT){
+  usingSnapshot=true;
+  feedLive=false;
+  applyFeed(SNAPSHOT);
+} else {
+  renderWaitingLog();
+  renderBars({});
+  drawSpark(null);
+  renderZones({desk:0,web:0,dev:0,docs:0,idle:0});
+  renderTopbar();
+}
+
+fetchFeed();
+setInterval(fetchFeed, POLL_MS);
+})();
+</script>
+</body>
+</html>

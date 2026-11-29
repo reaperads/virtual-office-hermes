@@ -1,0 +1,2 @@
+# Refresh the mission-control feed every 2 minutes.
+*/2 * * * * python3 /opt/virtual-office/collector/collect_status.py >> /var/log/virtual-office-collector.log 2>&1
